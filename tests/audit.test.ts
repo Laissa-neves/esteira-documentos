@@ -1,0 +1,82 @@
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app';
+import { MemoryStore } from '../src/store/memory';
+import { letter, records } from './helpers';
+
+const as = (user: string) => ({ 'X-Usuario': user });
+
+async function scenario() {
+  const store = new MemoryStore();
+  const app = createApp({ store, issuerName: 'Empresa Exemplo', maxAttempts: 1, batchDeadlineMs: 60_000, maxBatchSize: 10 });
+
+  const template = (await request(app).post('/templates').set(as('ana@exemplo.com')).send(letter)).body;
+  await request(app).put(`/templates/${template.id}`).set(as('ana@exemplo.com')).send(letter);
+  const batch = (
+    await request(app).post('/batches').set(as('bruno@exemplo.com')).send({ templateId: template.id, records: records(2) })
+  ).body;
+
+  // os dois documentos falham na geração
+  for (const doc of await store.claimNext(2, new Date())) {
+    await store.markFailed(doc.id, 'gerador fora do ar', new Date());
+  }
+  const [first] = await store.listDocuments(batch.id);
+  await request(app).post(`/documents/${first.id}/retry`).set(as('carla@exemplo.com'));
+  await request(app).post(`/batches/${batch.id}/retry-failed`).set(as('bruno@exemplo.com'));
+
+  return { app, template, batch, first };
+}
+
+describe('trilha de auditoria', () => {
+  it('guarda quem fez, quando, com qual modelo e versão', async () => {
+    const { app, template, batch, first } = await scenario();
+    const { body } = await request(app).get('/audit');
+
+    // da mais recente para a mais antiga
+    expect(body.map((entry: { action: string }) => entry.action)).toEqual([
+      'falhas_reenviadas',
+      'documento_reenviado',
+      'lote_criado',
+      'modelo_editado',
+      'modelo_criado',
+    ]);
+    expect(body[2]).toMatchObject({
+      action: 'lote_criado',
+      user: 'bruno@exemplo.com',
+      templateId: template.id,
+      templateVersion: 2,
+      batchId: batch.id,
+      detail: '2 documento(s)',
+    });
+    expect(body[1]).toMatchObject({
+      user: 'carla@exemplo.com',
+      batchId: batch.id,
+      documentId: first.id,
+      templateVersion: 2,
+      detail: 'gerador fora do ar',
+    });
+    expect(body[0]).toMatchObject({ user: 'bruno@exemplo.com', detail: '1 documento(s)' });
+    for (const entry of body) expect(Number.isNaN(Date.parse(entry.at))).toBe(false);
+  });
+
+  it('filtra por lote, usuário e ação', async () => {
+    const { app, batch } = await scenario();
+    const actions = async (query: string) =>
+      (await request(app).get(`/audit?${query}`)).body.map((entry: { action: string }) => entry.action);
+
+    expect(await actions(`batchId=${batch.id}`)).toEqual(['falhas_reenviadas', 'documento_reenviado', 'lote_criado']);
+    expect(await actions('user=ana@exemplo.com')).toEqual(['modelo_editado', 'modelo_criado']);
+    expect(await actions('action=lote_criado')).toEqual(['lote_criado']);
+    expect(await actions('limit=2')).toHaveLength(2);
+  });
+
+  it('não registra o que foi recusado', async () => {
+    const store = new MemoryStore();
+    const app = createApp({ store, issuerName: 'Empresa Exemplo', maxAttempts: 1, batchDeadlineMs: 60_000, maxBatchSize: 10 });
+
+    await request(app).post('/templates').send(letter);
+    await request(app).post('/templates').set(as('ana@exemplo.com')).send({ ...letter, body: '{{outra}}' });
+
+    expect((await request(app).get('/audit')).body).toEqual([]);
+  });
+});
