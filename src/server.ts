@@ -3,11 +3,12 @@ import { config } from './config';
 import { createGenerator } from './queue/generate';
 import { Worker } from './queue/worker';
 import { MemoryStore } from './store/memory';
+import { PgStore } from './store/pg';
 import { Store } from './store/types';
 import { seedTemplates } from './templates/seed';
 
 async function main() {
-  const store: Store = new MemoryStore();
+  const store: Store = config.databaseUrl ? new PgStore(config.databaseUrl) : new MemoryStore();
 
   // na primeira subida, grava os modelos de exemplo
   if ((await store.listTemplates()).length === 0) {
@@ -45,7 +46,7 @@ async function main() {
   });
 
   app.listen(config.port, () => {
-    const storage = 'memória';
+    const storage = config.databaseUrl ? 'PostgreSQL' : 'memória';
     const simulated = simulation.failureRate > 0 || simulation.delayRate > 0 ? ', com simulação de falhas' : '';
     console.log(`esteira de documentos na porta ${config.port} (${storage}${simulated})`);
   });
