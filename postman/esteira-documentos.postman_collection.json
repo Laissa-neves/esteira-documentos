@@ -1,0 +1,579 @@
+{
+  "info": {
+    "name": "Esteira de Documentos",
+    "description": "Requisições para testar o serviço. Rode na ordem: o modelo criado é usado no lote, e o lote nas consultas e nos reenvios. Para ver falha e reenvio, suba o serviço com SIMULATE_FAILURE_RATE=0.25.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Listar modelos",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/templates",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "templates"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Criar modelo",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Usuario",
+            "value": "{{usuario}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/templates",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "templates"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Recibo de pagamento\",\n  \"body\": \"# Recibo\\n\\nRecebemos de {{cliente.nome}}, CPF {{cliente.cpf}}, o valor de {{valor}} em {{data}}.\",\n  \"variables\": [\n    {\n      \"name\": \"cliente.nome\",\n      \"type\": \"texto\",\n      \"required\": true\n    },\n    {\n      \"name\": \"cliente.cpf\",\n      \"type\": \"cpf\",\n      \"required\": true\n    },\n    {\n      \"name\": \"valor\",\n      \"type\": \"moeda\",\n      \"required\": true\n    },\n    {\n      \"name\": \"data\",\n      \"type\": \"data\",\n      \"required\": true\n    }\n  ],\n  \"sample\": {\n    \"cliente.nome\": \"Helena Prado\",\n    \"cliente.cpf\": \"555.666.777-88\",\n    \"valor\": 250,\n    \"data\": \"2026-12-03\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('templateId', pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Criar modelo com variável não declarada (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Usuario",
+            "value": "{{usuario}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/templates",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "templates"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Recibo de pagamento\",\n  \"body\": \"# Recibo\\n\\nRecebemos de {{cliente.nome}}, CPF {{cliente.cpf}}, o valor de {{valor}} em {{data}}. {{cliente.email}}\",\n  \"variables\": [\n    {\n      \"name\": \"cliente.nome\",\n      \"type\": \"texto\",\n      \"required\": true\n    },\n    {\n      \"name\": \"cliente.cpf\",\n      \"type\": \"cpf\",\n      \"required\": true\n    },\n    {\n      \"name\": \"valor\",\n      \"type\": \"moeda\",\n      \"required\": true\n    },\n    {\n      \"name\": \"data\",\n      \"type\": \"data\",\n      \"required\": true\n    }\n  ],\n  \"sample\": {\n    \"cliente.nome\": \"Helena Prado\",\n    \"cliente.cpf\": \"555.666.777-88\",\n    \"valor\": 250,\n    \"data\": \"2026-12-03\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Editar modelo (nova versão)",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Usuario",
+            "value": "{{usuario}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/templates/{{templateId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "templates",
+            "{{templateId}}"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Recibo de pagamento\",\n  \"body\": \"# Recibo\\n\\nRecebemos de {{cliente.nome}}, CPF {{cliente.cpf}}, o valor de {{valor}} em {{data}}.\\n\\nEste recibo quita a parcela do mês.\",\n  \"variables\": [\n    {\n      \"name\": \"cliente.nome\",\n      \"type\": \"texto\",\n      \"required\": true\n    },\n    {\n      \"name\": \"cliente.cpf\",\n      \"type\": \"cpf\",\n      \"required\": true\n    },\n    {\n      \"name\": \"valor\",\n      \"type\": \"moeda\",\n      \"required\": true\n    },\n    {\n      \"name\": \"data\",\n      \"type\": \"data\",\n      \"required\": true\n    }\n  ],\n  \"sample\": {\n    \"cliente.nome\": \"Helena Prado\",\n    \"cliente.cpf\": \"555.666.777-88\",\n    \"valor\": 250,\n    \"data\": \"2026-12-03\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Versões do modelo",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/templates/{{templateId}}/versions",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "templates",
+            "{{templateId}}",
+            "versions"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Pré-visualizar com os dados de exemplo",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/templates/{{templateId}}/preview",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "templates",
+            "{{templateId}}",
+            "preview"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Pré-visualizar em PDF",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/templates/{{templateId}}/preview?format=pdf",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "templates",
+            "{{templateId}}",
+            "preview"
+          ],
+          "query": [
+            {
+              "key": "format",
+              "value": "pdf"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Criar lote com registros em JSON",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Usuario",
+            "value": "{{usuario}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/batches",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "batches"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"templateId\": \"{{templateId}}\",\n  \"records\": [\n    {\n      \"cliente.nome\": \"Helena Prado\",\n      \"cliente.cpf\": \"555.666.777-88\",\n      \"valor\": 250,\n      \"data\": \"2026-12-03\"\n    },\n    {\n      \"cliente.nome\": \"Otávio Mendes\",\n      \"cliente.cpf\": \"666.777.888-99\",\n      \"valor\": \"1.480,00\",\n      \"data\": \"03/12/2026\"\n    },\n    {\n      \"cliente.nome\": \"Lívia Barros\",\n      \"cliente.cpf\": \"777.888.999-00\",\n      \"valor\": 89.9,\n      \"data\": \"2026-12-02\"\n    },\n    {\n      \"cliente.nome\": \"Tiago Nogueira\",\n      \"cliente.cpf\": \"888.999.000-11\",\n      \"valor\": 612.35,\n      \"data\": \"2026-12-01\"\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('batchId', pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Criar lote com arquivo CSV",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "text/csv"
+          },
+          {
+            "key": "X-Usuario",
+            "value": "{{usuario}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/batches?templateId={{templateId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "batches"
+          ],
+          "query": [
+            {
+              "key": "templateId",
+              "value": "{{templateId}}"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "cliente.nome;cliente.cpf;valor;data\nMarina Duarte;111.222.333-44;\"1.200,90\";2026-12-03\nRafael Antunes;222.333.444-55;389,90;03/12/2026\n"
+        }
+      }
+    },
+    {
+      "name": "Criar lote com registro inválido (422)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Usuario",
+            "value": "{{usuario}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/batches",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "batches"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"templateId\": \"{{templateId}}\",\n  \"records\": [\n    {\n      \"cliente.nome\": \"Caio Figueira\",\n      \"valor\": \"abc\"\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Andamento do lote",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/batches/{{batchId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "batches",
+            "{{batchId}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Documentos do lote",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/batches/{{batchId}}/documents",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "batches",
+            "{{batchId}}",
+            "documents"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const docs = pm.response.json();",
+              "const failed = docs.find((doc) => doc.status === 'falhou');",
+              "pm.collectionVariables.set('documentId', (failed || docs[0]).id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Documentos que falharam",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/batches/{{batchId}}/documents?status=falhou",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "batches",
+            "{{batchId}}",
+            "documents"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "falhou"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Baixar PDF do documento",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/documents/{{documentId}}/pdf",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "documents",
+            "{{documentId}}",
+            "pdf"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Reenviar um documento",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Usuario",
+            "value": "{{usuario}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/documents/{{documentId}}/retry",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "documents",
+            "{{documentId}}",
+            "retry"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Reenviar os que falharam no lote",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Usuario",
+            "value": "{{usuario}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/batches/{{batchId}}/retry-failed",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "batches",
+            "{{batchId}}",
+            "retry-failed"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Lotes recentes",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/batches",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "batches"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Trilha de auditoria do lote",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/audit?batchId={{batchId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "audit"
+          ],
+          "query": [
+            {
+              "key": "batchId",
+              "value": "{{batchId}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Trilha de auditoria completa",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/audit?limit=50",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "audit"
+          ],
+          "query": [
+            {
+              "key": "limit",
+              "value": "50"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Excluir modelo",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "X-Usuario",
+            "value": "{{usuario}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/templates/{{templateId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "templates",
+            "{{templateId}}"
+          ]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "usuario",
+      "value": "demo@exemplo.com"
+    },
+    {
+      "key": "templateId",
+      "value": ""
+    },
+    {
+      "key": "batchId",
+      "value": ""
+    },
+    {
+      "key": "documentId",
+      "value": ""
+    }
+  ]
+}
