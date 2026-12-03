@@ -1,0 +1,153 @@
+export const VARIABLE_TYPES = ['texto', 'data', 'moeda', 'cpf'] as const;
+export type VariableType = (typeof VARIABLE_TYPES)[number];
+
+export interface VariableDef {
+  name: string;
+  type: VariableType;
+  required: boolean;
+}
+
+export type RecordData = Record<string, unknown>;
+
+export interface FieldError {
+  variable: string;
+  message: string;
+}
+
+const PLACEHOLDER = /\{\{([^{}]*)\}\}/g;
+const VARIABLE_NAME = /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/;
+
+// nomes usados no corpo, sem repetição e na ordem em que aparecem
+export function extractVariables(body: string): string[] {
+  const names = new Set<string>();
+  for (const match of body.matchAll(PLACEHOLDER)) names.add(match[1].trim());
+  return [...names];
+}
+
+export function validateTemplate(body: string, variables: VariableDef[]): string[] {
+  const errors: string[] = [];
+  const declared = new Set<string>();
+
+  for (const variable of variables) {
+    if (!VARIABLE_NAME.test(variable.name)) {
+      errors.push(`nome de variável inválido: "${variable.name}"`);
+    } else if (declared.has(variable.name)) {
+      errors.push(`variável declarada mais de uma vez: ${variable.name}`);
+    }
+    if (!VARIABLE_TYPES.includes(variable.type)) {
+      errors.push(`tipo inválido em ${variable.name}: use ${VARIABLE_TYPES.join(', ')}`);
+    }
+    declared.add(variable.name);
+  }
+
+  const used = extractVariables(body);
+  for (const name of used) {
+    if (!VARIABLE_NAME.test(name)) errors.push(`variável mal escrita no corpo: "{{${name}}}"`);
+    else if (!declared.has(name)) errors.push(`variável usada no corpo e não declarada: ${name}`);
+  }
+  for (const name of declared) {
+    if (!used.includes(name)) errors.push(`variável declarada e não usada no corpo: ${name}`);
+  }
+
+  // sobra de chaves depois de tirar as variáveis indica {{ sem fechar
+  if (/\{\{|\}\}/.test(body.replace(PLACEHOLDER, ''))) {
+    errors.push('o corpo tem "{{" ou "}}" sem par');
+  }
+  return errors;
+}
+
+// aceita o registro plano ({"cliente.nome": ...}) ou aninhado ({"cliente": {"nome": ...}})
+export function lookup(data: RecordData, name: string): unknown {
+  if (name in data) return data[name];
+  let current: unknown = data;
+  for (const part of name.split('.')) {
+    if (current === null || typeof current !== 'object') return undefined;
+    current = (current as RecordData)[part];
+  }
+  return current;
+}
+
+function isEmpty(value: unknown): boolean {
+  return value === undefined || value === null || String(value).trim() === '';
+}
+
+export function formatDate(value: unknown): string {
+  const text = String(value).trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(T.*)?$/.exec(text);
+  const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text);
+  const [year, month, day] = iso
+    ? [Number(iso[1]), Number(iso[2]), Number(iso[3])]
+    : br
+      ? [Number(br[3]), Number(br[2]), Number(br[1])]
+      : [0, 0, 0];
+
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const exists = date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  if (!year || !exists) throw new Error('data inválida, use AAAA-MM-DD ou DD/MM/AAAA');
+
+  return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
+}
+
+const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+export function formatCurrency(value: unknown): string {
+  let amount: number;
+  if (typeof value === 'number') {
+    amount = value;
+  } else {
+    const text = String(value).replace(/R\$/i, '').trim();
+    // "1.234,56" é o formato brasileiro; sem vírgula, vale o ponto decimal
+    const normalized = text.includes(',') ? text.replace(/\./g, '').replace(',', '.') : text;
+    amount = /^-?\d+(\.\d+)?$/.test(normalized) ? Number(normalized) : Number.NaN;
+  }
+  if (!Number.isFinite(amount)) throw new Error('valor inválido, use 1234.56 ou 1.234,56');
+  // o Intl separa o símbolo com espaço não separável
+  return currency.format(amount).replace(/ /g, ' ');
+}
+
+export function formatCpf(value: unknown): string {
+  const digits = String(value).replace(/\D/g, '');
+  if (digits.length !== 11) throw new Error('CPF inválido, informe 11 dígitos');
+  return digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+}
+
+function formatValue(type: VariableType, value: unknown): string {
+  if (type === 'data') return formatDate(value);
+  if (type === 'moeda') return formatCurrency(value);
+  if (type === 'cpf') return formatCpf(value);
+  if (typeof value === 'object') throw new Error('esperava um texto');
+  return String(value).trim();
+}
+
+export interface RenderResult {
+  text: string;
+  errors: FieldError[];
+}
+
+// troca as variáveis pelos valores formatados; erros voltam na lista, sem lançar exceção
+export function render(body: string, variables: VariableDef[], data: RecordData): RenderResult {
+  const errors: FieldError[] = [];
+  const values = new Map<string, string>();
+
+  for (const variable of variables) {
+    const raw = lookup(data, variable.name);
+    if (isEmpty(raw)) {
+      if (variable.required) errors.push({ variable: variable.name, message: 'variável obrigatória faltando' });
+      values.set(variable.name, '');
+      continue;
+    }
+    try {
+      values.set(variable.name, formatValue(variable.type, raw));
+    } catch (error) {
+      errors.push({ variable: variable.name, message: (error as Error).message });
+      values.set(variable.name, '');
+    }
+  }
+
+  const text = body.replace(PLACEHOLDER, (_match, name: string) => values.get(name.trim()) ?? '');
+  return { text, errors };
+}
+
+export function validateRecord(variables: VariableDef[], data: RecordData): FieldError[] {
+  return render('', variables, data).errors;
+}
