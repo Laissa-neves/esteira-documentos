@@ -1,0 +1,9 @@
+cliente.nome;cliente.cpf;contrato.numero;parcela.valor;parcela.vencimento;prazo.pagamento;observacao
+Marina Duarte;111.222.333-44;CT-2026-0140;"1.200,90";2026-11-10;20/12/2026;
+Rafael Antunes;222.333.444-55;CT-2026-0141;389,90;2026-11-11;20/12/2026;Segundo aviso.
+Beatriz Sampaio;333.444.555-66;CT-2026-0142;274.5;2026-11-12;20/12/2026;
+Caio Figueira;444.555.666-77;CT-2026-0143;"2.015,00";2026-11-13;20/12/2026;
+Helena Prado;555.666.777-88;CT-2026-0144;640;2026-11-14;20/12/2026;
+Otávio Mendes;666.777.888-99;CT-2026-0145;158,30;2026-11-15;20/12/2026;Dúvidas: atendimento@exemplo.com.
+Lívia Barros;777.888.999-00;CT-2026-0146;912,45;2026-11-16;20/12/2026;
+Tiago Nogueira;888.999.000-11;CT-2026-0147;"1.048,70";2026-11-17;20/12/2026;

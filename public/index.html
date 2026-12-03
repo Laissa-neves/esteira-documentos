@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Esteira de documentos</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; color: #1f2933; background: #f3f5f7; font-size: 14px; }
+    header { background: #fff; border-bottom: 1px solid #dde2e7; padding: 12px 24px; display: flex; align-items: center; gap: 16px; }
+    header h1 { font-size: 16px; margin: 0; flex: 1; }
+    header label { color: #66727f; font-size: 13px; }
+    .layout { display: grid; grid-template-columns: 380px 1fr; gap: 16px; padding: 16px 24px; align-items: start; }
+    section { background: #fff; border: 1px solid #dde2e7; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+    h2 { font-size: 14px; margin: 0 0 12px; }
+    label { display: block; font-size: 13px; color: #66727f; margin-bottom: 4px; }
+    input[type=text], select, textarea { width: 100%; padding: 8px 10px; border: 1px solid #c8d0d8; border-radius: 6px; font: inherit; background: #fff; }
+    header input[type=text] { width: 220px; }
+    textarea { min-height: 170px; font-family: ui-monospace, monospace; font-size: 12px; resize: vertical; }
+    .field { margin-bottom: 12px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    button { padding: 8px 14px; border: 0; border-radius: 6px; background: #1c8a4a; color: #fff; font: inherit; cursor: pointer; }
+    button.secondary { background: #e7ebef; color: #1f2933; }
+    button.small { padding: 4px 10px; font-size: 12px; }
+    button:disabled { background: #a9b4bf; color: #fff; cursor: default; }
+    .variables { margin: 0 0 12px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+    .variables li { background: #eef1f4; border-radius: 4px; padding: 2px 8px; font-size: 12px; }
+    .variables li.optional { color: #66727f; }
+    .message { margin-top: 12px; font-size: 13px; white-space: pre-wrap; }
+    .message.error { color: #b42318; }
+    pre { background: #f3f5f7; border-radius: 6px; padding: 12px; white-space: pre-wrap; font-size: 12px; margin: 12px 0 0; max-height: 260px; overflow-y: auto; }
+    .summary { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+    .summary span { color: #66727f; }
+    .bar { height: 8px; background: #e7ebef; border-radius: 4px; overflow: hidden; display: flex; margin-bottom: 12px; }
+    .bar div { height: 100%; }
+    .bar .done { background: #1c8a4a; }
+    .bar .failed { background: #d92d20; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eef1f4; vertical-align: top; }
+    th { font-size: 12px; color: #66727f; font-weight: 500; }
+    td small { color: #66727f; display: block; }
+    td:first-child { white-space: nowrap; }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; background: #eef1f4; white-space: nowrap; }
+    .tag.processando { background: #fff4d6; }
+    .tag.concluido { background: #d6f3df; }
+    .tag.falhou, .tag.concluido_com_falhas { background: #fde4e1; }
+    .empty { color: #66727f; margin: 0; }
+    a { color: #17603a; }
+    tr.clickable { cursor: pointer; }
+    tr.clickable:hover { background: #f7f9fa; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Esteira de documentos</h1>
+    <label for="user">Usuário (cabeçalho X-Usuario)</label>
+    <input type="text" id="user" autocomplete="off">
+  </header>
+
+  <div class="layout">
+    <div>
+      <section>
+        <h2>Novo lote</h2>
+        <div class="field">
+          <label for="template">Modelo</label>
+          <select id="template"></select>
+        </div>
+        <ul class="variables" id="variables"></ul>
+        <div class="field">
+          <label for="records">Registros em JSON ou CSV (a primeira linha do CSV traz os nomes das variáveis)</label>
+          <textarea id="records" spellcheck="false"></textarea>
+        </div>
+        <div class="field">
+          <label for="file">Ou envie um arquivo .csv ou .json</label>
+          <input type="file" id="file" accept=".csv,.json,text/csv,application/json">
+        </div>
+        <div class="actions">
+          <button id="create">Gerar lote</button>
+          <button id="example" class="secondary">Usar exemplo</button>
+          <button id="preview" class="secondary">Pré-visualizar</button>
+        </div>
+        <div class="message" id="message"></div>
+        <pre id="previewText" hidden></pre>
+      </section>
+    </div>
+
+    <div>
+      <section>
+        <h2 id="batchTitle">Lote</h2>
+        <div id="batch"><p class="empty">Gere um lote ou escolha um da lista abaixo.</p></div>
+      </section>
+      <section>
+        <h2>Lotes recentes</h2>
+        <div id="batches"><p class="empty">Nenhum lote ainda.</p></div>
+      </section>
+      <section>
+        <h2>Registro de quem gerou e reenviou</h2>
+        <div id="audit"><p class="empty">Nada registrado ainda.</p></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const statusLabel = {
+      na_fila: 'na fila',
+      processando: 'processando',
+      concluido: 'concluído',
+      falhou: 'falhou',
+      concluido_com_falhas: 'concluído com falhas',
+    };
+    const actionLabel = {
+      modelo_criado: 'criou o modelo',
+      modelo_editado: 'editou o modelo',
+      modelo_excluido: 'excluiu o modelo',
+      lote_criado: 'gerou o lote',
+      documento_reenviado: 'reenviou um documento',
+      falhas_reenviadas: 'reenviou as falhas do lote',
+    };
+    let templates = [];
+    let currentBatch = null;
+
+    $('user').value = localStorage.getItem('usuario') || 'demo@exemplo.com';
+    $('user').onchange = () => localStorage.setItem('usuario', $('user').value.trim());
+
+    async function api(path, options = {}) {
+      const response = await fetch(path, {
+        ...options,
+        headers: { 'X-Usuario': $('user').value.trim(), ...options.headers },
+      });
+      const body = response.status === 204 ? null : await response.json();
+      if (!response.ok) {
+        const details = (body.details || []).map((d) =>
+          typeof d === 'string' ? d : `registro ${d.record}, ${d.variable}: ${d.message}`);
+        throw new Error([body.error, ...details].join('\n'));
+      }
+      return body;
+    }
+
+    function el(tag, props = {}, ...children) {
+      const node = Object.assign(document.createElement(tag), props);
+      node.append(...children);
+      return node;
+    }
+
+    function showMessage(text, isError = false) {
+      $('message').textContent = text;
+      $('message').className = 'message' + (isError ? ' error' : '');
+    }
+
+    const formatTime = (value) => new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium' });
+    const selected = () => templates.find((t) => t.id === $('template').value);
+
+    async function loadTemplates() {
+      templates = await api('/templates');
+      $('template').replaceChildren(...templates.map((t) => el('option', { value: t.id, textContent: `${t.name} (v${t.version})` })));
+      showVariables();
+    }
+
+    function showVariables() {
+      const template = selected();
+      $('previewText').hidden = true;
+      if (!template) return $('variables').replaceChildren();
+      $('variables').replaceChildren(...template.variables.map((v) => el('li', {
+        className: v.required ? '' : 'optional',
+        textContent: `${v.name} · ${v.type}${v.required ? '' : ' · opcional'}`,
+      })));
+    }
+
+    $('template').onchange = showVariables;
+
+    $('example').onclick = () => {
+      const template = selected();
+      if (template) $('records').value = JSON.stringify([template.sample], null, 2);
+    };
+
+    $('preview').onclick = async () => {
+      const template = selected();
+      if (!template) return;
+      try {
+        const preview = await api(`/templates/${template.id}/preview`, { method: 'POST' });
+        $('previewText').textContent = preview.text;
+        $('previewText').hidden = false;
+        showMessage(preview.errors.map((e) => `${e.variable}: ${e.message}`).join('\n'), true);
+      } catch (error) {
+        showMessage(error.message, true);
+      }
+    };
+
+    $('file').onchange = async () => {
+      const file = $('file').files[0];
+      if (file) $('records').value = await file.text();
+    };
+
+    $('create').onclick = async () => {
+      const template = selected();
+      const text = $('records').value.trim();
+      if (!template || !text) return showMessage('Escolha o modelo e informe os registros.', true);
+
+      let payload;
+      if (text.startsWith('[') || text.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(text);
+          payload = { templateId: template.id, records: Array.isArray(parsed) ? parsed : [parsed] };
+        } catch {
+          return showMessage('O JSON dos registros não é válido.', true);
+        }
+      } else {
+        payload = { templateId: template.id, csv: text };
+      }
+
+      $('create').disabled = true;
+      try {
+        const batch = await api('/batches', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        showMessage(`Lote criado com ${batch.total} documento(s).`);
+        openBatch(batch.id);
+      } catch (error) {
+        showMessage(error.message, true);
+      } finally {
+        $('create').disabled = false;
+      }
+    };
+
+    function openBatch(id) {
+      currentBatch = id;
+      refresh();
+    }
+
+    async function retry(path) {
+      try {
+        await api(path, { method: 'POST' });
+      } catch (error) {
+        showMessage(error.message, true);
+      }
+      refresh();
+    }
+
+    async function showBatch() {
+      if (!currentBatch) return;
+      const [batch, documents] = await Promise.all([
+        api(`/batches/${currentBatch}`),
+        api(`/batches/${currentBatch}/documents`),
+      ]);
+      $('batchTitle').textContent = `Lote de ${batch.templateName} (v${batch.templateVersion})`;
+
+      const summary = el('div', { className: 'summary' },
+        el('span', { className: 'tag ' + batch.status, textContent: statusLabel[batch.status] }),
+        el('span', { textContent: `${batch.done} de ${batch.total} concluídos, ${batch.failed} com falha, ${batch.queued + batch.processing} pendentes` }),
+        el('span', { textContent: `por ${batch.createdBy} em ${formatTime(batch.createdAt)}` }),
+      );
+      if (batch.failed > 0) {
+        summary.append(el('button', {
+          className: 'small',
+          textContent: 'Reenviar os que falharam',
+          onclick: () => retry(`/batches/${batch.id}/retry-failed`),
+        }));
+      }
+
+      const bar = el('div', { className: 'bar' },
+        el('div', { className: 'done', style: `width:${(batch.done / batch.total) * 100}%` }),
+        el('div', { className: 'failed', style: `width:${(batch.failed / batch.total) * 100}%` }),
+      );
+
+      const rows = documents.map((doc) => {
+        const first = Object.values(doc.data).find((value) => typeof value === 'string') || '';
+        const action = el('td');
+        if (doc.pdfUrl) action.append(el('a', { href: doc.pdfUrl, target: '_blank', textContent: 'Baixar PDF' }));
+        if (doc.status === 'falhou') {
+          action.append(el('button', {
+            className: 'small secondary',
+            textContent: 'Reenviar',
+            onclick: () => retry(`/documents/${doc.id}/retry`),
+          }));
+        }
+        const status = el('td', {}, el('span', { className: 'tag ' + doc.status, textContent: statusLabel[doc.status] }));
+        if (doc.error && doc.status !== 'concluido') status.append(el('small', { textContent: doc.error }));
+        return el('tr', {},
+          el('td', { textContent: doc.code }),
+          el('td', { textContent: first }),
+          status,
+          el('td', { textContent: `${doc.attempts} de ${doc.maxAttempts}` }),
+          action,
+        );
+      });
+      const head = el('tr', {}, ...['Documento', 'Registro', 'Situação', 'Tentativas', ''].map((t) => el('th', { textContent: t })));
+      $('batch').replaceChildren(summary, bar, el('table', {}, el('thead', {}, head), el('tbody', {}, ...rows)));
+    }
+
+    async function showBatches() {
+      const batches = await api('/batches');
+      if (!batches.length) return;
+      const rows = batches.map((batch) => el('tr', { className: 'clickable', onclick: () => openBatch(batch.id) },
+        el('td', { textContent: formatTime(batch.createdAt) }),
+        el('td', { textContent: `${batch.templateName} (v${batch.templateVersion})` }),
+        el('td', { textContent: batch.createdBy }),
+        el('td', { textContent: `${batch.done}/${batch.total}` }),
+        el('td', {}, el('span', { className: 'tag ' + batch.status, textContent: statusLabel[batch.status] })),
+      ));
+      const head = el('tr', {}, ...['Criado em', 'Modelo', 'Usuário', 'Prontos', 'Situação'].map((t) => el('th', { textContent: t })));
+      $('batches').replaceChildren(el('table', {}, el('thead', {}, head), el('tbody', {}, ...rows)));
+    }
+
+    async function showAudit() {
+      const entries = await api('/audit?limit=15');
+      if (!entries.length) return;
+      const rows = entries.map((entry) => el('tr', {},
+        el('td', { textContent: formatTime(entry.at) }),
+        el('td', { textContent: entry.user }),
+        el('td', { textContent: actionLabel[entry.action] || entry.action }),
+        el('td', { textContent: entry.detail || '' }),
+      ));
+      const head = el('tr', {}, ...['Quando', 'Usuário', 'Ação', 'Detalhe'].map((t) => el('th', { textContent: t })));
+      $('audit').replaceChildren(el('table', {}, el('thead', {}, head), el('tbody', {}, ...rows)));
+    }
+
+    async function refresh() {
+      try {
+        await Promise.all([showBatch(), showBatches(), showAudit()]);
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    loadTemplates().catch((error) => showMessage(error.message, true));
+    refresh();
+    setInterval(refresh, 1500);
+  </script>
+</body>
+</html>
