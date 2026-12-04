@@ -71,8 +71,9 @@ const withStatus = (row: BatchRow): BatchSummary => ({ ...row, status: batchStat
 export class PgStore implements Store {
   private pool: Pool;
 
-  constructor(connectionString: string) {
-    this.pool = new Pool({ connectionString });
+  // recebe a URL do banco ou um pool já pronto (os testes usam um banco em memória)
+  constructor(connection: string | Pool) {
+    this.pool = typeof connection === 'string' ? new Pool({ connectionString: connection }) : connection;
     // conexão ociosa que cai não pode derrubar o processo
     this.pool.on('error', (error) => console.error('conexão com o banco perdida:', error.message));
   }
