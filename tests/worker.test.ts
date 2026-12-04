@@ -36,6 +36,28 @@ describe('fila de documentos', () => {
     vi.useRealTimers();
   });
 
+  it('dois consumidores na mesma fila não pegam o mesmo documento', async () => {
+    const { batch } = await createBatch(store, 9);
+    const seen: number[] = [];
+    const handler: Handler = async (doc, signal) => {
+      seen.push(doc.number);
+      await sleep(150, signal);
+      return `/tmp/${doc.number}.pdf`;
+    };
+    const first = new Worker(store, handler, options);
+    const second = new Worker(store, handler, options);
+
+    // os dois olham a fila no mesmo instante, várias vezes
+    for (let round = 0; round < 6; round += 1) {
+      await Promise.all([first.tick(), second.tick()]);
+      await vi.advanceTimersByTimeAsync(200);
+    }
+
+    expect([...seen].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(await store.getBatch(batch.id)).toMatchObject({ status: 'concluido', done: 9 });
+    expect((await store.listDocuments(batch.id)).every((doc) => doc.attempts === 1)).toBe(true);
+  });
+
   it('processa na ordem de entrada, sem passar da concorrência', async () => {
     const { batch } = await createBatch(store, 5);
     const started: number[] = [];

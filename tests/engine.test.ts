@@ -31,6 +31,16 @@ describe('substituição de variáveis', () => {
     expect(text).toBe('Caio / Caio');
   });
 
+  it('valor com chaves ou com $& entra como texto, sem nova substituição', () => {
+    const variables: VariableDef[] = [
+      { name: 'a', type: 'texto', required: true },
+      { name: 'b', type: 'texto', required: true },
+    ];
+    const { text, errors } = render('{{a}} | {{b}}', variables, { a: '{{b}} $& $1 $$', b: 'segundo' });
+    expect(errors).toEqual([]);
+    expect(text).toBe('{{b}} $& $1 $$ | segundo');
+  });
+
   it('não lê variável do protótipo do registro', () => {
     const variables: VariableDef[] = [
       { name: 'toString', type: 'texto', required: false },

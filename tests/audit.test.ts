@@ -1,17 +1,36 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { MemoryStore } from '../src/store/memory';
 import { letter, records } from './helpers';
 
 const as = (user: string) => ({ 'X-Usuario': user });
 
+// hora de cada ação, da primeira para a última
+const TIMES = [
+  '2026-12-01T09:00:00.000Z',
+  '2026-12-01T09:15:00.000Z',
+  '2026-12-01T10:30:00.000Z',
+  '2026-12-01T11:45:00.000Z',
+  '2026-12-01T13:05:00.000Z',
+];
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 async function scenario() {
+  // só o Date é trocado, para o relógio de cada ação ser conhecido sem parar os timers do supertest
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const at = (index: number) => vi.setSystemTime(new Date(TIMES[index]));
   const store = new MemoryStore();
   const app = createApp({ store, issuerName: 'Empresa Exemplo', maxAttempts: 1, batchDeadlineMs: 60_000, maxBatchSize: 10 });
 
+  at(0);
   const template = (await request(app).post('/templates').set(as('ana@exemplo.com')).send(letter)).body;
+  at(1);
   await request(app).put(`/templates/${template.id}`).set(as('ana@exemplo.com')).send(letter);
+  at(2);
   const batch = (
     await request(app).post('/batches').set(as('bruno@exemplo.com')).send({ templateId: template.id, records: records(2) })
   ).body;
@@ -21,7 +40,9 @@ async function scenario() {
     await store.markFailed(doc.id, 'gerador fora do ar', new Date());
   }
   const [first] = await store.listDocuments(batch.id);
+  at(3);
   await request(app).post(`/documents/${first.id}/retry`).set(as('carla@exemplo.com'));
+  at(4);
   await request(app).post(`/batches/${batch.id}/retry-failed`).set(as('bruno@exemplo.com'));
 
   return { app, template, batch, first };
@@ -56,7 +77,8 @@ describe('trilha de auditoria', () => {
       detail: 'gerador fora do ar',
     });
     expect(body[0]).toMatchObject({ user: 'bruno@exemplo.com', detail: '1 documento(s)' });
-    for (const entry of body) expect(Number.isNaN(Date.parse(entry.at))).toBe(false);
+    // cada registro leva a hora em que a ação aconteceu
+    expect(body.map((entry: { at: string }) => entry.at)).toEqual([...TIMES].reverse());
   });
 
   it('filtra por lote, usuário e ação', async () => {
