@@ -322,8 +322,11 @@ export function createApp(options: AppOptions) {
 
   // corpo que não é JSON válido e demais erros respondem em JSON, sem expor detalhes
   app.use((error: { status?: number }, _req: Request, res: Response, _next: NextFunction) => {
-    if (error.status === 400 || error.status === 413) {
-      return res.status(error.status).json({ error: 'corpo da requisição inválido' });
+    // erro 4xx do Express (JSON mal formado, corpo grande demais, charset desconhecido) volta com o mesmo status
+    const status = error.status;
+    if (typeof status === 'number' && status >= 400 && status < 500) {
+      const message = status === 415 ? 'tipo de conteúdo ou charset não aceito' : 'corpo da requisição inválido';
+      return res.status(status).json({ error: message });
     }
     console.error(error);
     res.status(500).json({ error: 'erro interno' });

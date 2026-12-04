@@ -306,4 +306,19 @@ describe('lotes', () => {
     expect(response.status).toBe(400);
     expect(response.body).toEqual({ error: 'corpo da requisição inválido' });
   });
+
+  it('charset desconhecido responde 415, não erro interno', async () => {
+    const { app } = build();
+    const { id } = await createTemplate(app);
+    const csv = await request(app)
+      .post(`/batches?templateId=${id}`)
+      .set(USER)
+      .set('Content-Type', 'text/csv; charset=xyz')
+      .send('cliente.nome;valor;vencimento\nCaio;10;2026-12-10');
+    expect(csv.status).toBe(415);
+    expect(csv.body).toEqual({ error: 'tipo de conteúdo ou charset não aceito' });
+
+    const json = await request(app).post('/batches').set(USER).set('Content-Type', 'application/json; charset=xyz').send('{}');
+    expect(json.status).toBe(415);
+  });
 });
