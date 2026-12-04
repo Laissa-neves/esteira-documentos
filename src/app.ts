@@ -8,6 +8,7 @@ import {
   RecordData,
   VARIABLE_TYPES,
   VariableDef,
+  findNullChars,
   render,
   unsupportedChar,
   validateRecord,
@@ -27,6 +28,7 @@ interface AppOptions {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STATUSES: DocumentStatus[] = ['na_fila', 'processando', 'concluido', 'falhou'];
 const MAX_ERRORS = 50;
+const MAX_INT = 2_147_483_647;
 
 const idOf = (req: Request) => String(req.params.id);
 
@@ -61,11 +63,19 @@ function parseTemplate(body: unknown): { input?: TemplateInput; errors: string[]
   }
 
   if (body.sample !== undefined && !isObject(body.sample)) errors.push('sample deve ser um objeto');
+  else if (findNullChars(body.sample).length > 0) errors.push('sample tem caractere nulo (U+0000)');
   if (errors.length > 0) return { errors };
 
   const templateErrors = validateTemplate(text, variables);
   if (templateErrors.length > 0) return { errors: templateErrors };
   return { input: { name, body: text, variables, sample: (body.sample as RecordData) ?? {} }, errors: [] };
+}
+
+// versão é um inteiro positivo que cabe no integer do PostgreSQL; fora disso não existe
+function parseVersion(value: unknown): number | null {
+  if (typeof value !== 'string' || !/^\d{1,10}$/.test(value)) return null;
+  const version = Number(value);
+  return version >= 1 && version <= MAX_INT ? version : null;
 }
 
 // o caminho do arquivo no servidor não sai na resposta
@@ -118,7 +128,8 @@ export function createApp(options: AppOptions) {
   });
 
   app.get('/templates/:id', async (req, res) => {
-    const version = req.query.version === undefined ? undefined : Number(req.query.version);
+    const version = req.query.version === undefined ? undefined : parseVersion(req.query.version);
+    if (version === null) return res.status(404).json({ error: 'modelo não encontrado' });
     const template = await store.getTemplate(idOf(req), version);
     if (!template || (version === undefined && template.deletedAt)) {
       return res.status(404).json({ error: 'modelo não encontrado' });
@@ -285,6 +296,12 @@ export function createApp(options: AppOptions) {
       const value = req.query[key];
       if (value !== undefined && value !== '' && (typeof value !== 'string' || !UUID.test(value))) {
         return res.status(400).json({ error: `${key} deve ser um UUID` });
+      }
+    }
+    for (const key of ['user', 'action']) {
+      const value = req.query[key];
+      if (value !== undefined && (typeof value !== 'string' || value.includes('\u0000'))) {
+        return res.status(400).json({ error: `${key} inválido` });
       }
     }
     const limit = Number(req.query.limit);

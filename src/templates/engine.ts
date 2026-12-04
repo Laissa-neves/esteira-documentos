@@ -206,6 +206,23 @@ export function render(body: string, variables: VariableDef[], data: RecordData)
   return { text, errors };
 }
 
+// caminhos (chave ou valor) com \u0000, que o PostgreSQL não grava em jsonb nem em text
+export function findNullChars(value: unknown, path = '', found: string[] = []): string[] {
+  if (typeof value === 'string') {
+    if (value.includes('\u0000')) found.push(path);
+  } else if (value !== null && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      const child = path ? `${path}.${key}` : key;
+      if (key.includes('\u0000')) found.push(child);
+      else findNullChars(item, child, found);
+    }
+  }
+  return found;
+}
+
 export function validateRecord(variables: VariableDef[], data: RecordData): FieldError[] {
-  return render('', variables, data).errors;
+  // o registro é gravado inteiro, então o caractere nulo é recusado até em campo que o modelo não usa
+  const nulls = findNullChars(data);
+  const errors = nulls.map((variable) => ({ variable, message: 'caractere nulo (U+0000) não é aceito' }));
+  return [...errors, ...render('', variables, data).errors.filter((error) => !nulls.includes(error.variable))];
 }

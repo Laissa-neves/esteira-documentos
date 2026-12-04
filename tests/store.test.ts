@@ -3,7 +3,9 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Pool } from 'pg';
+import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app';
 import { MemoryStore } from '../src/store/memory';
 import { PgStore } from '../src/store/pg';
 import { Store } from '../src/store/types';
@@ -60,5 +62,50 @@ describe.each(stores)('armazenamento em %s', (_name, create) => {
     await store.markFailed(claimed[1].id, 'erro', new Date());
     expect(await store.getBatch(batch.id)).toMatchObject({ done: 1, failed: 1, status: 'concluido_com_falhas' });
     expect((await store.listAudit({ batchId: batch.id })).map((entry) => entry.action)).toEqual(['lote_criado']);
+  });
+});
+
+describe.each(stores)('rotas com armazenamento em %s', (_name, create) => {
+  const as = { 'X-Usuario': USER };
+  const build = async () =>
+    createApp({ store: await create(), issuerName: 'Empresa Exemplo', maxAttempts: 1, batchDeadlineMs: 60_000, maxBatchSize: 10 });
+
+  it('versão fora da faixa do integer responde 404', async () => {
+    const app = await build();
+    const { id } = (await request(app).post('/templates').set(as).send(letter)).body;
+    for (const version of ['99999999999', '2147483648', '0', '-1', '1.5', 'abc']) {
+      expect((await request(app).get(`/templates/${id}?version=${version}`)).status, version).toBe(404);
+    }
+    expect((await request(app).get(`/templates/${id}?version=1`)).status).toBe(200);
+  });
+
+  it('recusa caractere nulo no registro, nos dados de exemplo e no filtro da auditoria', async () => {
+    const app = await build();
+    const { id } = (await request(app).post('/templates').set(as).send(letter)).body;
+    const record = { ...records(1)[0], extra: { nota: 'a\u0000b' } };
+
+    const batch = await request(app).post('/batches').set(as).send({ templateId: id, records: [record] });
+    expect(batch.status).toBe(422);
+    expect(batch.body.details).toEqual([
+      { record: 1, variable: 'extra.nota', message: 'caractere nulo (U+0000) não é aceito' },
+    ]);
+
+    const named = await request(app)
+      .post('/batches')
+      .set(as)
+      .send({ templateId: id, records: [{ ...records(1)[0], 'cliente.nome': 'Caio\u0000' }] });
+    expect(named.body.details).toEqual([
+      { record: 1, variable: 'cliente.nome', message: 'caractere nulo (U+0000) não é aceito' },
+    ]);
+
+    const sample = await request(app).post('/templates').set(as).send({ ...letter, sample: { x: '\u0000' } });
+    expect(sample.status).toBe(400);
+    expect((await request(app).get('/audit?user=a%00b')).status).toBe(400);
+  });
+
+  it('filtro da auditoria com id que não é UUID responde 400', async () => {
+    const app = await build();
+    expect((await request(app).get('/audit?batchId=abc')).status).toBe(400);
+    expect((await request(app).get('/audit?templateId=abc')).status).toBe(400);
   });
 });

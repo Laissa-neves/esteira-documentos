@@ -111,7 +111,8 @@ export class PgStore implements Store {
   }
 
   async getTemplate(id: string, version?: number) {
-    if (version !== undefined && !Number.isInteger(version)) return null;
+    // fora da faixa do integer, o cast no banco daria erro
+    if (version !== undefined && (!Number.isInteger(version) || version < 1 || version > 2_147_483_647)) return null;
     const { rows } = await this.pool.query<Template>(
       `SELECT ${TEMPLATE_COLUMNS}
          FROM templates t
