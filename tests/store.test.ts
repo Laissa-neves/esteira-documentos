@@ -63,6 +63,27 @@ describe.each(stores)('armazenamento em %s', (_name, create) => {
     expect(await store.getBatch(batch.id)).toMatchObject({ done: 1, failed: 1, status: 'concluido_com_falhas' });
     expect((await store.listAudit({ batchId: batch.id })).map((entry) => entry.action)).toEqual(['lote_criado']);
   });
+
+  it('tentativa que voltou para a fila por demora não grava resultado', async () => {
+    const store = await create();
+    const { batch } = await batchOf(store, 3);
+    const [slow, failing, retrying] = await store.claimNext(3, new Date(Date.now() + 1000));
+
+    // o worker demorou: os três voltam para a fila antes de ele terminar
+    expect(await store.requeueStale(new Date(Date.now() + 60_000))).toBe(3);
+    await store.markDone(slow.id, '/tmp/atrasado.pdf', new Date());
+    await store.markFailed(failing.id, 'erro atrasado', new Date());
+    await store.scheduleRetry(retrying.id, 'erro atrasado', new Date(Date.now() + 3_600_000));
+
+    const docs = await store.listDocuments(batch.id);
+    expect(docs.map((doc) => [doc.status, doc.filePath, doc.error])).toEqual([
+      ['na_fila', null, null],
+      ['na_fila', null, null],
+      ['na_fila', null, null],
+    ]);
+    // e continuam prontos para outro worker
+    expect(await store.claimNext(3, new Date(Date.now() + 1000))).toHaveLength(3);
+  });
 });
 
 describe.each(stores)('rotas com armazenamento em %s', (_name, create) => {

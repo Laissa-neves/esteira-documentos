@@ -286,23 +286,27 @@ export class PgStore implements Store {
     return rows.sort((a, b) => a.number - b.number);
   }
 
+  // só documento em processamento: tentativa atrasada que já voltou para a fila não sobrescreve nada
   async markDone(id: string, filePath: string, now: Date) {
     await this.pool.query(
-      `UPDATE documents SET status = 'concluido', file_path = $2, error = NULL, finished_at = $3 WHERE id = $1`,
+      `UPDATE documents SET status = 'concluido', file_path = $2, error = NULL, finished_at = $3
+        WHERE id = $1 AND status = 'processando'`,
       [id, filePath, now],
     );
   }
 
   async scheduleRetry(id: string, error: string, nextAttemptAt: Date) {
     await this.pool.query(
-      `UPDATE documents SET status = 'na_fila', error = $2, next_attempt_at = $3 WHERE id = $1`,
+      `UPDATE documents SET status = 'na_fila', error = $2, next_attempt_at = $3
+        WHERE id = $1 AND status = 'processando'`,
       [id, error, nextAttemptAt],
     );
   }
 
   async markFailed(id: string, error: string, now: Date) {
     await this.pool.query(
-      `UPDATE documents SET status = 'falhou', error = $2, finished_at = $3 WHERE id = $1`,
+      `UPDATE documents SET status = 'falhou', error = $2, finished_at = $3
+        WHERE id = $1 AND status = 'processando'`,
       [id, error, now],
     );
   }

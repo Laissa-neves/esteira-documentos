@@ -189,16 +189,23 @@ export class MemoryStore implements Store {
     return ready.map((doc) => ({ ...doc, deadlineAt: this.batches.get(doc.batchId)!.deadlineAt }));
   }
 
+  // o resultado só vale para documento ainda em processamento: se ele voltou para a fila
+  // por demora (requeueStale), a tentativa atrasada não sobrescreve o que veio depois
+  private finish(id: string, changes: Partial<Document>) {
+    const doc = this.find(id);
+    if (doc.status === 'processando') Object.assign(doc, changes);
+  }
+
   async markDone(id: string, filePath: string, now: Date) {
-    Object.assign(this.find(id), { status: 'concluido', filePath, error: null, finishedAt: now });
+    this.finish(id, { status: 'concluido', filePath, error: null, finishedAt: now });
   }
 
   async scheduleRetry(id: string, error: string, nextAttemptAt: Date) {
-    Object.assign(this.find(id), { status: 'na_fila', error, nextAttemptAt });
+    this.finish(id, { status: 'na_fila', error, nextAttemptAt });
   }
 
   async markFailed(id: string, error: string, now: Date) {
-    Object.assign(this.find(id), { status: 'falhou', error, finishedAt: now });
+    this.finish(id, { status: 'falhou', error, finishedAt: now });
   }
 
   async requeueStale(startedBefore: Date) {
