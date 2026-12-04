@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Pool } from 'pg';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { MemoryStore } from '../src/store/memory';
 import { PgStore } from '../src/store/pg';
@@ -41,7 +41,23 @@ async function batchOf(store: Store, total: number, now = new Date()) {
   return { template, batch };
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe.each(stores)('armazenamento em %s', (_name, create) => {
+  it('documento entra na fila com o relógio da aplicação', async () => {
+    const store = await create();
+    // relógio da aplicação atrasado em relação ao do banco
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2020-01-01T12:00:00Z'));
+    const { batch } = await batchOf(store, 1);
+
+    const [doc] = await store.listDocuments(batch.id);
+    expect(doc.nextAttemptAt.toISOString()).toBe('2020-01-01T12:00:00.000Z');
+    expect(await store.claimNext(1, new Date('2020-01-01T12:00:01Z'))).toHaveLength(1);
+  });
+
   it('grava modelo, versões e lote', async () => {
     const store = await create();
     const { template, batch } = await batchOf(store, 3);

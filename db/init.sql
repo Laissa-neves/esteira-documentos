@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS documents (
   attempts         integer NOT NULL DEFAULT 0,
   max_attempts     integer NOT NULL,
   manual_retries   integer NOT NULL DEFAULT 0,
-  next_attempt_at  timestamptz NOT NULL DEFAULT now(),
+  -- sem default: a aplicação grava o próprio relógio, que é o usado para tirar da fila
+  next_attempt_at  timestamptz NOT NULL,
   started_at       timestamptz,
   finished_at      timestamptz,
   error            text,

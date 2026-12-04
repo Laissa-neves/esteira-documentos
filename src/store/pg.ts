@@ -209,19 +209,21 @@ export class PgStore implements Store {
   }
 
   async createBatch({ template, records, maxAttempts, deadlineAt }: NewBatch, user: string) {
+    // a fila compara next_attempt_at com o relógio da aplicação, então ele nasce desse mesmo relógio
+    const now = new Date();
     const id = await this.transaction(async (client) => {
       const { rows } = await client.query(
-        `INSERT INTO batches (template_id, template_version, template_name, created_by, deadline_at)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-        [template.id, template.version, template.name, user, deadlineAt],
+        `INSERT INTO batches (template_id, template_version, template_name, created_by, created_at, deadline_at)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+        [template.id, template.version, template.name, user, now, deadlineAt],
       );
       const batchId: string = rows[0].id;
       await client.query(
-        `INSERT INTO documents (batch_id, template_id, template_version, data, max_attempts)
-         SELECT $1, $2, $3, record, $4
+        `INSERT INTO documents (batch_id, template_id, template_version, data, max_attempts, next_attempt_at, created_at)
+         SELECT $1, $2, $3, record, $4, $6::timestamptz, $6::timestamptz
            FROM jsonb_array_elements($5::jsonb) WITH ORDINALITY AS item (record, position)
           ORDER BY position`,
-        [batchId, template.id, template.version, maxAttempts, JSON.stringify(records)],
+        [batchId, template.id, template.version, maxAttempts, JSON.stringify(records), now],
       );
       await logAudit(client, {
         action: 'lote_criado',
