@@ -280,6 +280,13 @@ export function createApp(options: AppOptions) {
 
   app.get('/audit', async (req, res) => {
     const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
+    // no PostgreSQL esses filtros são uuid: id mal formado daria erro no banco
+    for (const key of ['batchId', 'templateId']) {
+      const value = req.query[key];
+      if (value !== undefined && value !== '' && (typeof value !== 'string' || !UUID.test(value))) {
+        return res.status(400).json({ error: `${key} deve ser um UUID` });
+      }
+    }
     const limit = Number(req.query.limit);
     res.json(
       await store.listAudit({

@@ -70,6 +70,16 @@ describe('trilha de auditoria', () => {
     expect(await actions('limit=2')).toHaveLength(2);
   });
 
+  it('recusa filtro de lote ou modelo que não é UUID', async () => {
+    const { app, batch } = await scenario();
+    const badBatch = await request(app).get('/audit?batchId=abc');
+    expect(badBatch.status).toBe(400);
+    expect(badBatch.body).toEqual({ error: 'batchId deve ser um UUID' });
+    expect((await request(app).get('/audit?templateId=123')).status).toBe(400);
+    expect((await request(app).get(`/audit?batchId=${batch.id}&batchId=${batch.id}`)).status).toBe(400);
+    expect((await request(app).get('/audit?batchId=')).status).toBe(200);
+  });
+
   it('não registra o que foi recusado', async () => {
     const store = new MemoryStore();
     const app = createApp({ store, issuerName: 'Empresa Exemplo', maxAttempts: 1, batchDeadlineMs: 60_000, maxBatchSize: 10 });
