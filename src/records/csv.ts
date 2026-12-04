@@ -11,6 +11,8 @@ export function parseCsv(text: string): RecordData[] {
 
   const header = rows[0].map((cell) => cell.trim());
   if (header.some((name) => name === '')) throw new Error('o cabeçalho do CSV tem coluna sem nome');
+  const repeated = header.find((name, index) => header.indexOf(name) !== index);
+  if (repeated) throw new Error(`o cabeçalho do CSV repete a coluna ${repeated}`);
 
   return rows.slice(1).map((row, index) => {
     if (row.length > header.length) {

@@ -24,4 +24,9 @@ describe('leitura de CSV', () => {
     expect(() => parseCsv('a;b\n1;2;3')).toThrow('linha 2');
     expect(() => parseCsv('a;b\n"1;2')).toThrow('aspas');
   });
+
+  it('recusa coluna repetida no cabeçalho', () => {
+    expect(() => parseCsv('valor;nome;valor\n1;Caio;2')).toThrow('o cabeçalho do CSV repete a coluna valor');
+    expect(() => parseCsv('nome; nome \nCaio;Caio')).toThrow('repete a coluna nome');
+  });
 });
