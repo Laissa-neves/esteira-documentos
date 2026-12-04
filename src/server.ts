@@ -5,15 +5,13 @@ import { Worker } from './queue/worker';
 import { MemoryStore } from './store/memory';
 import { PgStore } from './store/pg';
 import { Store } from './store/types';
-import { seedTemplates } from './templates/seed';
+import { seedIfNew } from './templates/seed';
 
 async function main() {
   const store: Store = config.databaseUrl ? new PgStore(config.databaseUrl) : new MemoryStore();
 
   // na primeira subida, grava os modelos de exemplo
-  if ((await store.listTemplates()).length === 0) {
-    for (const template of seedTemplates) await store.createTemplate(template, 'sistema');
-  }
+  await seedIfNew(store);
 
   const simulation = {
     failureRate: config.simulateFailureRate,

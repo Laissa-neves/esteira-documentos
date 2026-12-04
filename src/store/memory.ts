@@ -44,6 +44,10 @@ export class MemoryStore implements Store {
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   }
 
+  async hasTemplates() {
+    return this.templates.size > 0;
+  }
+
   async getTemplate(id: string, version?: number) {
     if (version === undefined) return this.latest(id);
     return this.templates.get(id)?.find((template) => template.version === version) ?? null;

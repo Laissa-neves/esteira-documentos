@@ -9,6 +9,7 @@ import { createApp } from '../src/app';
 import { MemoryStore } from '../src/store/memory';
 import { PgStore } from '../src/store/pg';
 import { Store } from '../src/store/types';
+import { seedIfNew, seedTemplates } from '../src/templates/seed';
 import { letter, records } from './helpers';
 
 const schema = readFileSync(path.join(__dirname, '..', 'db', 'init.sql'), 'utf8');
@@ -56,6 +57,18 @@ describe.each(stores)('armazenamento em %s', (_name, create) => {
     const [doc] = await store.listDocuments(batch.id);
     expect(doc.nextAttemptAt.toISOString()).toBe('2020-01-01T12:00:00.000Z');
     expect(await store.claimNext(1, new Date('2020-01-01T12:00:01Z'))).toHaveLength(1);
+  });
+
+  it('grava os modelos de exemplo só em banco novo', async () => {
+    const store = await create();
+    expect(await seedIfNew(store)).toBe(true);
+    const seeded = await store.listTemplates();
+    expect(seeded).toHaveLength(seedTemplates.length);
+
+    // excluir todos não faz o exemplo voltar na próxima subida
+    for (const template of seeded) await store.deleteTemplate(template.id, USER);
+    expect(await seedIfNew(store)).toBe(false);
+    expect(await store.listTemplates()).toEqual([]);
   });
 
   it('grava modelo, versões e lote', async () => {

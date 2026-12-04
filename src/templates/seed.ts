@@ -1,3 +1,4 @@
+import type { Store } from '../store/types';
 import { RecordData, VariableDef } from './engine';
 
 export interface TemplateSeed {
@@ -123,3 +124,10 @@ export const seedTemplates: TemplateSeed[] = [
     },
   },
 ];
+
+// grava os modelos de exemplo só em banco novo: se algum modelo já existiu, mesmo excluído, não grava
+export async function seedIfNew(store: Store): Promise<boolean> {
+  if (await store.hasTemplates()) return false;
+  for (const template of seedTemplates) await store.createTemplate(template, 'sistema');
+  return true;
+}

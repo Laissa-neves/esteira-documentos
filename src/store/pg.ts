@@ -110,6 +110,12 @@ export class PgStore implements Store {
     return rows;
   }
 
+  // a exclusão só marca deleted_at, então a linha continua na tabela
+  async hasTemplates() {
+    const { rows } = await this.pool.query<{ found: boolean }>('SELECT EXISTS (SELECT 1 FROM templates) AS found');
+    return rows[0].found;
+  }
+
   async getTemplate(id: string, version?: number) {
     // fora da faixa do integer, o cast no banco daria erro
     if (version !== undefined && (!Number.isInteger(version) || version < 1 || version > 2_147_483_647)) return null;

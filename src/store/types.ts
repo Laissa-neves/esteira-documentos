@@ -99,6 +99,8 @@ export interface NewBatch {
 
 export interface Store {
   listTemplates(): Promise<Template[]>;
+  // se algum modelo já foi criado, contando os excluídos
+  hasTemplates(): Promise<boolean>;
   // sem versão, devolve a mais recente
   getTemplate(id: string, version?: number): Promise<Template | null>;
   listTemplateVersions(id: string): Promise<Template[]>;
