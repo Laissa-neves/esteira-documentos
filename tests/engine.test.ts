@@ -41,6 +41,16 @@ describe('substituição de variáveis', () => {
     expect(errors).toEqual([{ variable: 'cliente.constructor', message: 'variável obrigatória faltando' }]);
   });
 
+  it('quebra de linha em valor de texto não cria título nem parágrafo', () => {
+    const variables: VariableDef[] = [{ name: 'obs', type: 'texto', required: true }];
+    const body = 'Observação:\n{{obs}}';
+    const lines = (value: string) => render(body, variables, { obs: value }).text.split('\n');
+
+    expect(lines('x\n# TITULO')).toEqual(['Observação:', 'x # TITULO']);
+    expect(lines('linha 1\r\n\r\nlinha 2')).toEqual(['Observação:', 'linha 1 linha 2']);
+    expect(lines('# TITULO').some((line) => line.startsWith('# '))).toBe(false);
+  });
+
   it('deixa em branco a variável opcional sem valor', () => {
     const { text, errors } = render(letter.body, letter.variables, letter.sample);
     expect(errors).toEqual([]);

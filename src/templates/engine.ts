@@ -132,7 +132,16 @@ function formatValue(type: VariableType, value: unknown): string {
   if (type === 'moeda') return formatCurrency(value);
   if (type === 'cpf') return formatCpf(value);
   if (typeof value === 'object') throw new Error('esperava um texto');
-  return String(value).trim();
+  return formatText(String(value));
+}
+
+// valor de texto não muda a estrutura do corpo: quebra de linha vira espaço e "# " no começo
+// leva espaço não separável, para não virar título quando a variável abre a linha
+export function formatText(value: string): string {
+  return value
+    .replace(/\s*[\r\n\u0085\u2028\u2029]+\s*/g, ' ')
+    .trim()
+    .replace(/^# /, '#\u00a0');
 }
 
 export interface RenderResult {
