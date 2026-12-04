@@ -120,6 +120,12 @@ describe('formatação em pt-BR', () => {
     expect(formatCpf('111.222.333-44')).toBe('111.222.333-44');
     expect(() => formatCpf('1234')).toThrow('CPF inválido');
   });
+
+  it('recusa CPF fora dos dois formatos aceitos', () => {
+    for (const value of ['tel 11 98765-4321', '111 222 333 44', '111.222.333.44', '111222333-44', '1112223334455']) {
+      expect(() => formatCpf(value), value).toThrow('CPF inválido');
+    }
+  });
 });
 
 describe('validação de modelo', () => {

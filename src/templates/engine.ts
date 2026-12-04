@@ -122,8 +122,12 @@ export function formatCurrency(value: unknown): string {
 }
 
 export function formatCpf(value: unknown): string {
-  const digits = String(value).replace(/\D/g, '');
-  if (digits.length !== 11) throw new Error('CPF inválido, informe 11 dígitos');
+  // só 11 dígitos puros ou 000.000.000-00; texto com 11 dígitos no meio não passa
+  const text = String(value).trim();
+  if (!/^\d{11}$/.test(text) && !/^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(text)) {
+    throw new Error('CPF inválido, use 11 dígitos ou 000.000.000-00');
+  }
+  const digits = text.replace(/\D/g, '');
   return digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
 }
 
