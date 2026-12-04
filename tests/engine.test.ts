@@ -31,6 +31,16 @@ describe('substituição de variáveis', () => {
     expect(text).toBe('Caio / Caio');
   });
 
+  it('não lê variável do protótipo do registro', () => {
+    const variables: VariableDef[] = [
+      { name: 'toString', type: 'texto', required: false },
+      { name: 'cliente.constructor', type: 'texto', required: true },
+    ];
+    const { text, errors } = render('[{{toString}}] [{{cliente.constructor}}]', variables, { cliente: {} });
+    expect(text).toBe('[] []');
+    expect(errors).toEqual([{ variable: 'cliente.constructor', message: 'variável obrigatória faltando' }]);
+  });
+
   it('deixa em branco a variável opcional sem valor', () => {
     const { text, errors } = render(letter.body, letter.variables, letter.sample);
     expect(errors).toEqual([]);

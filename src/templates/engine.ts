@@ -58,10 +58,11 @@ export function validateTemplate(body: string, variables: VariableDef[]): string
 
 // aceita o registro plano ({"cliente.nome": ...}) ou aninhado ({"cliente": {"nome": ...}})
 export function lookup(data: RecordData, name: string): unknown {
-  if (name in data) return data[name];
+  // só campos do próprio registro: "toString" ou "constructor" não vêm do protótipo
+  if (Object.hasOwn(data, name)) return data[name];
   let current: unknown = data;
   for (const part of name.split('.')) {
-    if (current === null || typeof current !== 'object') return undefined;
+    if (current === null || typeof current !== 'object' || !Object.hasOwn(current, part)) return undefined;
     current = (current as RecordData)[part];
   }
   return current;
