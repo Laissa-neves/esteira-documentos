@@ -80,6 +80,21 @@ describe('formatação em pt-BR', () => {
     expect(() => formatCurrency('abc')).toThrow('valor inválido');
   });
 
+  it('lê ponto seguido de 3 dígitos como milhar', () => {
+    expect(formatCurrency('1.234')).toBe('R$ 1.234,00');
+    expect(formatCurrency('1.000')).toBe('R$ 1.000,00');
+    expect(formatCurrency('R$ 2.500')).toBe('R$ 2.500,00');
+    expect(formatCurrency('1.234.567')).toBe('R$ 1.234.567,00');
+    expect(formatCurrency('274.5')).toBe('R$ 274,50');
+    expect(formatCurrency('-1.234,50')).toBe('-R$ 1.234,50');
+  });
+
+  it('recusa valor no padrão americano ou ambíguo', () => {
+    for (const value of ['1,234.56', '1,234', '1234.567', '0.500', '1.23.456', '12.34,56', '1.234,567']) {
+      expect(() => formatCurrency(value), value).toThrow('valor inválido');
+    }
+  });
+
   it('formata CPF com ou sem pontuação', () => {
     expect(formatCpf('11122233344')).toBe('111.222.333-44');
     expect(formatCpf('111.222.333-44')).toBe('111.222.333-44');

@@ -214,7 +214,7 @@ describe('lotes', () => {
 
     expect(response.status).toBe(422);
     expect(response.body.details).toEqual([
-      { record: 2, variable: 'valor', message: 'valor inválido, use 1234.56 ou 1.234,56' },
+      { record: 2, variable: 'valor', message: 'valor inválido, use 1234.56, 1234,56 ou 1.234,56' },
       { record: 2, variable: 'vencimento', message: 'variável obrigatória faltando' },
     ]);
     expect((await request(app).get('/batches')).body).toEqual([]);

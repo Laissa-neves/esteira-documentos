@@ -88,6 +88,24 @@ export function formatDate(value: unknown): string {
   return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
 }
 
+// formato brasileiro: ponto separa milhar e vírgula separa centavos ("1.234", "1.234,56", "89,9");
+// sem vírgula, ponto com até 2 casas é decimal ("274.5"). O resto é ambíguo ou americano e é recusado
+const BR_THOUSANDS = /^[1-9]\d{0,2}(\.\d{3})+$/;
+const BR_DECIMAL = /^(\d+|[1-9]\d{0,2}(\.\d{3})+),\d{1,2}$/;
+const DOT_DECIMAL = /^\d+(\.\d{1,2})?$/;
+
+function parseCurrencyText(value: string): number {
+  const text = value.replace(/R\$/i, '').trim();
+  const negative = text.startsWith('-');
+  const digits = negative ? text.slice(1).trim() : text;
+  let normalized: string;
+  if (BR_THOUSANDS.test(digits)) normalized = digits.replace(/\./g, '');
+  else if (BR_DECIMAL.test(digits)) normalized = digits.replace(/\./g, '').replace(',', '.');
+  else if (DOT_DECIMAL.test(digits)) normalized = digits;
+  else return Number.NaN;
+  return Number(negative ? `-${normalized}` : normalized);
+}
+
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
 export function formatCurrency(value: unknown): string {
@@ -95,12 +113,9 @@ export function formatCurrency(value: unknown): string {
   if (typeof value === 'number') {
     amount = value;
   } else {
-    const text = String(value).replace(/R\$/i, '').trim();
-    // "1.234,56" é o formato brasileiro; sem vírgula, vale o ponto decimal
-    const normalized = text.includes(',') ? text.replace(/\./g, '').replace(',', '.') : text;
-    amount = /^-?\d+(\.\d+)?$/.test(normalized) ? Number(normalized) : Number.NaN;
+    amount = parseCurrencyText(String(value));
   }
-  if (!Number.isFinite(amount)) throw new Error('valor inválido, use 1234.56 ou 1.234,56');
+  if (!Number.isFinite(amount)) throw new Error('valor inválido, use 1234.56, 1234,56 ou 1.234,56');
   // o Intl separa o símbolo com espaço não separável
   return currency.format(amount).replace(/ /g, ' ');
 }
