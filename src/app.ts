@@ -4,7 +4,15 @@ import path from 'node:path';
 import { documentCode, generatePdf } from './pdf/generator';
 import { parseCsv } from './records/csv';
 import { Document, DocumentStatus, Store, TemplateInput } from './store/types';
-import { RecordData, VARIABLE_TYPES, VariableDef, render, validateRecord, validateTemplate } from './templates/engine';
+import {
+  RecordData,
+  VARIABLE_TYPES,
+  VariableDef,
+  render,
+  unsupportedChar,
+  validateRecord,
+  validateTemplate,
+} from './templates/engine';
 
 interface AppOptions {
   store: Store;
@@ -33,6 +41,8 @@ function parseTemplate(body: unknown): { input?: TemplateInput; errors: string[]
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name) errors.push('name é obrigatório');
   if (name.length > 120) errors.push('name aceita até 120 caracteres');
+  const invalidChar = unsupportedChar(name);
+  if (invalidChar) errors.push(`name tem caractere que a fonte do PDF não aceita: ${invalidChar}`);
 
   const text = typeof body.body === 'string' ? body.body : '';
   if (!text.trim()) errors.push('body é obrigatório');

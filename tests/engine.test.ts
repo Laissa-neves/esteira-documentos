@@ -51,6 +51,26 @@ describe('substituição de variáveis', () => {
     expect(lines('# TITULO').some((line) => line.startsWith('# '))).toBe(false);
   });
 
+  it('recusa caractere que a fonte do PDF não codifica, apontando campo e caractere', () => {
+    const variables: VariableDef[] = [{ name: 'cliente.nome', type: 'texto', required: true }];
+    const check = (value: string) => validateRecord(variables, { 'cliente.nome': value });
+
+    expect(check('Łukasz Dvořák')).toEqual([
+      { variable: 'cliente.nome', message: 'caractere que a fonte do PDF não aceita: "Ł" (U+0141)' },
+    ]);
+    expect(check('Pago → ok')[0].message).toContain('"→" (U+2192)');
+    expect(check('Obrigado 😀')[0].message).toContain('(U+1F600)');
+    expect(check('山田')[0].message).toContain('(U+5C71)');
+    expect(check('aba\tcom tab')[0].message).toContain('U+0009');
+  });
+
+  it('aceita acentos do português, €, aspas curvas e travessão', () => {
+    const variables: VariableDef[] = [{ name: 'obs', type: 'texto', required: true }];
+    const value = 'Ação, coração, pão, à vista, über; € 10 “ok” ‘sim’ – fim… ºª ç Ç';
+    expect(validateRecord(variables, { obs: value })).toEqual([]);
+    expect(validateRecord(variables, { obs: 'travessão \u2014 longo' })).toEqual([]);
+  });
+
   it('deixa em branco a variável opcional sem valor', () => {
     const { text, errors } = render(letter.body, letter.variables, letter.sample);
     expect(errors).toEqual([]);
@@ -147,6 +167,13 @@ describe('validação de modelo', () => {
   it('recusa variável declarada que o corpo não usa', () => {
     const errors = validateTemplate('Olá', [{ name: 'nome', type: 'texto', required: true }]);
     expect(errors).toEqual(['variável declarada e não usada no corpo: nome']);
+  });
+
+  it('recusa corpo com caractere que a fonte do PDF não codifica', () => {
+    const nome: VariableDef = { name: 'nome', type: 'texto', required: true };
+    expect(validateTemplate('# Título\nOlá, {{nome}} → até logo', [nome])).toEqual([
+      'o corpo tem caractere que a fonte do PDF não aceita: "→" (U+2192)',
+    ]);
   });
 
   it('recusa nome mal escrito, declaração repetida e chaves sem par', () => {

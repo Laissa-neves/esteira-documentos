@@ -88,6 +88,13 @@ describe('modelos', () => {
     expect(badType.status).toBe(400);
   });
 
+  it('recusa nome de modelo com caractere que a fonte do PDF não codifica', async () => {
+    const { app } = build();
+    const response = await request(app).post('/templates').set(USER).send({ ...letter, name: 'Aviso → cliente' });
+    expect(response.status).toBe(400);
+    expect(response.body.details).toEqual(['name tem caractere que a fonte do PDF não aceita: "→" (U+2192)']);
+  });
+
   it('editar cria uma versão nova e mantém a anterior', async () => {
     const { app } = build();
     const { id } = await createTemplate(app);

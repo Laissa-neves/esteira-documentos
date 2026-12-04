@@ -43,6 +43,12 @@ describe('geração de PDF', () => {
     expect(page).toContain('Página 1 de 1');
   });
 
+  it('escreve acentos, € e aspas curvas sem trocar caractere', async () => {
+    const text = 'Ação de Conceição: “quitação” de € 1.500,00 – à vista.';
+    const [page] = await readPages(await generatePdf({ ...input, text }));
+    expect(page).toContain(text);
+  });
+
   it('quebra o corpo em páginas e repete cabeçalho e rodapé', async () => {
     const paragraph = 'Cláusula de teste com texto suficiente para ocupar mais de uma linha da página. ';
     const text = Array.from({ length: 60 }, (_, i) => `${i + 1}. ${paragraph.repeat(3)}`).join('\n\n');

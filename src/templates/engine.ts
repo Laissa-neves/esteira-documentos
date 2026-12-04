@@ -17,6 +17,29 @@ export interface FieldError {
 const PLACEHOLDER = /\{\{([^{}]*)\}\}/g;
 const VARIABLE_NAME = /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/;
 
+// a fonte padrão do PDF (Helvetica) só codifica o WinAnsi: Latin-1 e mais estes sinais,
+// como €, aspas curvas, travessões e reticências. Fora disso o caractere sai trocado no PDF
+const WIN_ANSI_EXTRA = new Set([
+  0x0152, 0x0153, 0x0160, 0x0161, 0x0178, 0x017d, 0x017e, 0x0192, 0x02c6, 0x02dc, 0x2010, 0x2011, 0x2013, 0x2014,
+  0x2018, 0x2019, 0x201a, 0x201c, 0x201d, 0x201e, 0x2020, 0x2021, 0x2022, 0x2026, 0x202f, 0x2030, 0x2039, 0x203a,
+  0x20ac, 0x2122,
+]);
+
+function isPdfChar(code: number): boolean {
+  return (code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff) || WIN_ANSI_EXTRA.has(code);
+}
+
+// primeiro caractere que o PDF não consegue escrever, descrito para a mensagem de erro
+export function unsupportedChar(text: string): string | null {
+  for (const char of text) {
+    const code = char.codePointAt(0)!;
+    if (isPdfChar(code)) continue;
+    const hex = `U+${code.toString(16).toUpperCase().padStart(4, '0')}`;
+    return code < 0x20 || (code >= 0x7f && code < 0xa0) ? hex : `"${char}" (${hex})`;
+  }
+  return null;
+}
+
 // nomes usados no corpo, sem repetição e na ordem em que aparecem
 export function extractVariables(body: string): string[] {
   const names = new Set<string>();
@@ -48,6 +71,9 @@ export function validateTemplate(body: string, variables: VariableDef[]): string
   for (const name of declared) {
     if (!used.includes(name)) errors.push(`variável declarada e não usada no corpo: ${name}`);
   }
+
+  const invalid = unsupportedChar(body.replace(/\r?\n/g, ''));
+  if (invalid) errors.push(`o corpo tem caractere que a fonte do PDF não aceita: ${invalid}`);
 
   // sobra de chaves depois de tirar as variáveis indica {{ sem fechar
   if (/\{\{|\}\}/.test(body.replace(PLACEHOLDER, ''))) {
@@ -142,10 +168,13 @@ function formatValue(type: VariableType, value: unknown): string {
 // valor de texto não muda a estrutura do corpo: quebra de linha vira espaço e "# " no começo
 // leva espaço não separável, para não virar título quando a variável abre a linha
 export function formatText(value: string): string {
-  return value
+  const text = value
     .replace(/\s*[\r\n\u0085\u2028\u2029]+\s*/g, ' ')
     .trim()
     .replace(/^# /, '#\u00a0');
+  const invalid = unsupportedChar(text);
+  if (invalid) throw new Error(`caractere que a fonte do PDF não aceita: ${invalid}`);
+  return text;
 }
 
 export interface RenderResult {
