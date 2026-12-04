@@ -8,7 +8,7 @@ Serviço que gera documentos em PDF em lote a partir de modelos com variáveis: 
 
 - **Modelos com variáveis**: o corpo usa `{{cliente.nome}}` e cada variável é declarada com tipo (`texto`, `data`, `moeda`, `cpf`) e obrigatoriedade.
 - **Versões**: editar um modelo grava uma versão nova. O documento guarda a versão com que foi gerado.
-- **Validação**: recusa modelo com variável usada e não declarada, e lote com variável obrigatória faltando ou valor em formato inválido. Datas e valores saem em pt-BR (`10/12/2026`, `R$ 1.234,50`).
+- **Validação**: recusa modelo com variável usada e não declarada, e lote com variável obrigatória faltando, valor em formato inválido ou caractere que o PDF não consegue escrever. Datas e valores saem em pt-BR (`10/12/2026`, `R$ 1.234,50`). Os formatos aceitos estão em [Valores aceitos](#valores-aceitos).
 - **Geração em lote**: recebe os registros em JSON ou CSV e cria um documento por registro. O PDF sai com cabeçalho, corpo com quebra de página e rodapé com número do documento, data e página.
 - **Fila com prazo**: um worker gera os PDFs com concorrência limitada. Cada tentativa tem tempo máximo e o lote tem data-limite.
 - **Novas tentativas e reenvio**: falha ou estouro de prazo leva a outra tentativa, com espera que dobra a cada vez. Esgotadas as tentativas, o documento fica como `falhou` e pode ser reenviado, um por vez ou todos os que falharam no lote.
@@ -18,7 +18,7 @@ Serviço que gera documentos em PDF em lote a partir de modelos com variáveis: 
 
 ## Stack
 
-Node.js, TypeScript, Express, PDFKit, PostgreSQL, Docker Compose, Vitest e GitHub Actions.
+Node.js, TypeScript, Express, PDFKit, PostgreSQL, Docker Compose, Vitest, PGlite (nos testes) e GitHub Actions.
 
 ## Como rodar
 
@@ -37,7 +37,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-A tela abre em `http://localhost:3000`. Na primeira subida o serviço grava três modelos de exemplo. Os PDFs ficam na pasta `storage/`.
+A tela abre em `http://localhost:3000`. Com o banco vazio, o serviço grava três modelos de exemplo. Se algum modelo já existiu, mesmo excluído, os exemplos não voltam. Os PDFs ficam na pasta `storage/`.
 
 ### Vendo falha e reenvio
 
@@ -115,7 +115,7 @@ A coleção em `postman/esteira-documentos.postman_collection.json` tem as requi
 |---|---|---|
 | `GET` | `/templates` | Lista os modelos, na versão mais recente |
 | `POST` | `/templates` | Cria um modelo |
-| `GET` | `/templates/:id` | Mostra o modelo. Com `?version=`, uma versão específica |
+| `GET` | `/templates/:id` | Mostra o modelo. Com `?version=`, uma versão específica (versão que não é inteiro positivo responde 404) |
 | `GET` | `/templates/:id/versions` | Lista as versões |
 | `PUT` | `/templates/:id` | Edita o modelo, gravando uma versão nova |
 | `DELETE` | `/templates/:id` | Tira o modelo da lista. As versões ficam guardadas |
@@ -128,10 +128,10 @@ A coleção em `postman/esteira-documentos.postman_collection.json` tem as requi
 | `GET` | `/documents/:id` | Mostra um documento |
 | `GET` | `/documents/:id/pdf` | Baixa o PDF |
 | `POST` | `/documents/:id/retry` | Reenvia um documento que falhou |
-| `GET` | `/audit` | Trilha de auditoria. Filtros: `batchId`, `templateId`, `user`, `action`, `limit` |
+| `GET` | `/audit` | Trilha de auditoria. Filtros: `batchId`, `templateId`, `user`, `action`, `limit`. `batchId` e `templateId` precisam ser UUID, senão 400 |
 | `GET` | `/health` | Situação do serviço |
 
-As rotas que alteram algo exigem o cabeçalho `X-Usuario`.
+As rotas que alteram algo exigem o cabeçalho `X-Usuario`. Corpo com JSON mal formado responde 400, corpo grande demais 413 e charset desconhecido no `Content-Type` 415.
 
 Um modelo é enviado assim:
 
@@ -149,7 +149,26 @@ Um modelo é enviado assim:
 }
 ```
 
-No corpo, uma linha que começa com `# ` vira título. O registro pode vir plano (`"cliente.nome": "..."`) ou aninhado (`"cliente": { "nome": "..." }`). No CSV, a primeira linha traz os nomes das variáveis e o separador pode ser `;` ou `,`.
+No corpo, uma linha que começa com `# ` vira título. O registro pode vir plano (`"cliente.nome": "..."`) ou aninhado (`"cliente": { "nome": "..." }`). Só valem os campos do próprio registro: uma variável chamada `toString` não pega nada de fora dele. No CSV, a primeira linha traz os nomes das variáveis, sem coluna repetida, e o separador pode ser `;` ou `,`.
+
+## Valores aceitos
+
+| Tipo | Aceita | Recusa |
+|---|---|---|
+| `moeda` | número (`1234.5`); texto no formato brasileiro, com ou sem `R$`: `1.234`, `1.234,56`, `1234,5`, `89,9`; ponto com até duas casas é decimal: `274.5`, `1234.56` | formato americano (`1,234.56`), vírgula com três casas (`1,234`), ponto com três casas sem ser milhar (`1234.567`, `0.500`) e grupos de milhar errados (`1.23.456`) |
+| `data` | `AAAA-MM-DD` ou `DD/MM/AAAA` | data que não existe (`31/02/2026`) |
+| `cpf` | 11 dígitos (`11122233344`) ou `000.000.000-00` | qualquer outro texto, mesmo com 11 dígitos no meio (`tel 11 98765-4321`) |
+| `texto` | qualquer texto que a fonte do PDF escreve | caractere fora dessa fonte (ver abaixo) |
+
+Ponto seguido de exatamente três dígitos é sempre separador de milhar: `1.000` é mil reais, não um real.
+
+Em valor de texto, quebra de linha vira espaço, para o valor não abrir parágrafo nem virar título. O valor entra como está: `{{outra}}` ou `$&` dentro dele não são substituídos.
+
+### Caracteres aceitos
+
+O PDF usa a fonte padrão Helvetica, que só escreve os caracteres da codificação WinAnsi (Windows-1252): letras sem acento, números, pontuação, os acentos do português e das outras línguas da Europa ocidental (`á`, `ã`, `ç`, `ü`, `ñ`), `€`, `º`, `ª`, aspas curvas (`“ ” ‘ ’`), travessões e reticências. Fora disso, o caractere sairia trocado no PDF, então o lote é recusado e a resposta aponta o registro, a variável e o caractere. Exemplos recusados: `Ł` e `ř` (`Łukasz Dvořák`), setas (`→`), emoji e ideogramas chineses ou japoneses. O mesmo vale para o nome e o corpo do modelo.
+
+O caractere nulo (`\u0000`) é recusado em qualquer campo do registro, mesmo nos que o modelo não usa, e nos dados de exemplo do modelo, porque o PostgreSQL não grava esse caractere.
 
 ## Como a fila funciona
 
@@ -204,12 +223,14 @@ Modelos, lotes, fila e auditoria ficam atrás da interface `Store`, com uma impl
 - **A fila fica na própria tabela de documentos.** No PostgreSQL, o worker retira os itens com `FOR UPDATE SKIP LOCKED`, então mais de um processo pode consumir a mesma fila sem pegar o mesmo documento. Para volume alto, uma fila externa faria mais sentido.
 - **O lote só entra se todos os registros estiverem certos.** Um registro com problema recusa o lote inteiro e a resposta aponta registro, variável e motivo. Preferi isso a criar documentos que já nascem com falha.
 - **O prazo não interrompe a geração.** Quando o tempo da tentativa estoura, o worker segue para a próxima e descarta o resultado atrasado. O PDFKit não tem como cancelar no meio.
-- **Documento preso volta para a fila.** Se o processo cair com um documento em `processando`, ele retorna para `na_fila` depois de três vezes o prazo da tentativa.
+- **Documento preso volta para a fila.** Se o processo cair com um documento em `processando`, ele retorna para `na_fila` depois de três vezes o prazo da tentativa. Se o worker não tinha caído, só estava lento, o resultado que ele trouxer depois é descartado: concluir, falhar e reagendar só valem para documento ainda em `processando`.
+- **Um relógio só para a fila.** A hora em que o documento pode ser tentado é gravada pela aplicação, a mesma que compara essa hora ao retirar da fila. Assim uma diferença entre o relógio do banco e o do servidor não atrasa nem adianta a fila.
 - **Auditoria junto com a ação.** No PostgreSQL, a alteração e o registro na trilha são gravados na mesma transação.
-- **CPF sem dígito verificador.** A validação confere só se há 11 dígitos, porque os CPFs de exemplo são inventados e não passariam na conta.
+- **CPF sem dígito verificador.** A validação confere só o formato (11 dígitos ou `000.000.000-00`), porque os CPFs de exemplo são inventados e não passariam na conta.
+- **Só a fonte padrão no PDF.** Para escrever nomes como `Łukasz Dvořák` seria preciso embutir uma fonte TrueType com esses caracteres. Por ora o limite fica explícito na validação.
 - **Texto simples.** O corpo aceita parágrafos e títulos. Negrito no meio do texto, tabelas, imagens e assinatura digital ficaram de fora.
 - **PDFs em disco.** Os arquivos ficam em uma pasta local. Em produção iriam para um armazenamento de objetos.
-- **PostgreSQL sem teste automatizado.** Os testes usam a implementação em memória. A de PostgreSQL foi conferida à mão, rodando o serviço contra um banco local.
+- **PostgreSQL testado com PGlite.** Os testes de armazenamento rodam iguais na implementação em memória e na de PostgreSQL, que usa o PGlite (PostgreSQL em WebAssembly) com o schema de `db/init.sql`. Concorrência entre processos, como o `SKIP LOCKED`, não é coberta, porque o PGlite tem uma conexão só.
 - **Modelos pela API.** A tela gera lotes e mostra a prévia, mas não tem editor de modelo.
 - **A simulação é só para demonstração.** Ela existe para mostrar a fila reagindo e deve ficar desligada fora disso.
 
@@ -219,4 +240,4 @@ Modelos, lotes, fila e auditoria ficam atrás da interface `Store`, com uma impl
 npm test
 ```
 
-Os testes rodam sem banco. Cobrem o motor de variáveis (substituição, variável faltando, formatação), a validação de modelo, a leitura de CSV, a fila com o relógio falso do Vitest (ordem, concorrência, prazo, espera crescente, falha definitiva, data-limite e reenvio), as rotas, a trilha de auditoria e o PDF gerado, que é aberto para conferir o texto de cada página.
+Os testes não precisam de banco instalado. Cobrem o motor de variáveis (substituição, variável faltando, formatação, formatos aceitos e caracteres recusados), a validação de modelo, a leitura de CSV, a fila com o relógio falso do Vitest (ordem, concorrência, dois consumidores, prazo, espera crescente, falha definitiva, data-limite e reenvio), o armazenamento em memória e em PostgreSQL pelo PGlite, as rotas, a trilha de auditoria com a hora de cada ação e o PDF gerado, que é aberto para conferir o texto de cada página.
